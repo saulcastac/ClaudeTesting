@@ -1,0 +1,137 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  phoneNumber String   @unique
+  name        String?
+  email       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  bookings      Booking[]
+  conversations Conversation[]
+
+  @@map("users")
+}
+
+model Court {
+  id              String  @id @default(cuid())
+  name            String
+  number          Int     @unique
+  calendarId      String  @unique
+  playtomicCourtId String?
+  isActive        Boolean @default(true)
+
+  bookings Booking[]
+
+  @@map("courts")
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum BookingSource {
+  WHATSAPP
+  PLAYTOMIC
+  MANUAL
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  userId          String
+  courtId         String
+  startTime       DateTime
+  endTime         DateTime
+  duration        Int           // minutes
+  status          BookingStatus @default(PENDING)
+  source          BookingSource
+  googleEventId   String?       @unique
+  playtomicEventId String?      @unique
+  playerName      String?
+  playerEmail     String?
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  court Court @relation(fields: [courtId], references: [id])
+
+  @@index([userId])
+  @@index([courtId])
+  @@index([startTime])
+  @@index([status])
+  @@map("bookings")
+}
+
+enum ConversationStatus {
+  ACTIVE
+  RESOLVED
+  NEEDS_HUMAN
+  CLOSED
+}
+
+model Conversation {
+  id            String             @id @default(cuid())
+  userId        String
+  status        ConversationStatus @default(ACTIVE)
+  lastMessageAt DateTime           @default(now())
+  flagReason    String?
+  resolvedAt    DateTime?
+  resolvedBy    String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("conversations")
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+model Message {
+  id             String           @id @default(cuid())
+  conversationId String
+  direction      MessageDirection
+  content        String
+  twilioSid      String?          @unique
+  createdAt      DateTime         @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([createdAt])
+  @@map("messages")
+}
+
+model SyncLog {
+  id          String   @id @default(cuid())
+  syncType    String   // "calendar_to_playtomic", "playtomic_to_calendar"
+  status      String   // "success", "error"
+  itemsSynced Int      @default(0)
+  errors      String?
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+
+  @@index([syncType])
+  @@index([startedAt])
+  @@map("sync_logs")
+}
